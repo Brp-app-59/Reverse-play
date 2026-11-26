@@ -96,6 +96,11 @@
   .idea-artist{color:var(--muted);margin-top:2px}
   .idea .btn{padding:12px;font-size:15px}
   .idea small{display:block;color:var(--muted);margin-top:10px;line-height:1.4}
+  .idea-pick{margin:0 0 12px;padding:14px;border-radius:16px;background:rgba(124,92,255,.12);border:1px solid var(--accent2)}
+  .idea-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .idea-cat{font-size:13px;color:var(--muted);margin-bottom:6px}
+  .link{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;font-size:inherit;font-family:inherit;cursor:pointer}
+  .idea-head .link{font-size:14px;color:var(--muted)}
   .reveal{margin-top:18px}
   .answer-box{text-align:center;padding:16px;border-radius:18px;border:1px dashed var(--accent);margin-bottom:6px}
   .answer-box small{color:var(--muted)}
@@ -169,7 +174,13 @@
     <h2><span class="singer"></span>, chante !</h2>
     <p class="hint">Chante un bout de chanson, refrain ou couplet. <span class="guesser"></span> ne doit rien entendre&nbsp;!</p>
     <button class="btn" id="idea-btn">💡 Besoin d'une idée ? Écoute une chanson</button>
+    <div class="idea-pick hidden" id="idea-pick">
+      <div class="idea-head"><b>💡 Dans quel style ?</b><button class="link" id="idea-close">Fermer</button></div>
+      <div class="cats" id="idea-cats"></div>
+      <div class="loading hidden" id="idea-loading">Recherche d'une chanson…</div>
+    </div>
     <div class="idea hidden" id="idea">
+      <div class="idea-cat"><span id="idea-cat"></span> · <button class="link" id="idea-change">changer de style</button></div>
       <div class="idea-title" id="idea-title"></div>
       <div class="idea-artist" id="idea-artist"></div>
       <div class="row">
@@ -705,34 +716,47 @@ Coldplay|Viva la Vida` }
     return null;
   }
   function resetIdea(){
-    state.idea = null;
+    state.idea = null; state.ideaCat = 'all';
     $('#idea').classList.add('hidden');
+    $('#idea-pick').classList.add('hidden');
     $('#idea-btn').classList.remove('hidden');
   }
+  function openIdeaPicker(){
+    stopPlayback();
+    $('#idea-btn').classList.add('hidden');
+    $('#idea').classList.add('hidden');
+    $('#idea-pick').classList.remove('hidden');
+  }
   let ideaLoading = false;
-  async function loadIdea(){
+  async function loadIdea(catId){
     if(ideaLoading) return; ideaLoading = true;
     stopPlayback(); session('playback');
     ac().resume().catch(() => {});   // déverrouillage audio dans le geste
-    const ib = $('#idea-btn'), nb = $('#idea-next'), label = ib.textContent;
-    ib.disabled = nb.disabled = true;
-    ib.textContent = 'Recherche d\'une chanson…'; nb.textContent = '…';
+    state.ideaCat = catId;
+    const btns = $$('#idea-cats .btn, #idea-next');
+    btns.forEach(b => b.disabled = true);
+    $('#idea-loading').classList.remove('hidden');
+    $('#idea-next').textContent = '…';
     let got = null, tries = 0;
-    for(const song of pickSongs('all')){
+    for(const song of pickSongs(catId)){
       if(++tries > 4) break;
       const buf = await getPreview(song);
       if(buf){ got = { song, buf }; break; }
     }
     ideaLoading = false;
-    ib.disabled = nb.disabled = false; ib.textContent = label; nb.textContent = '🔀 Une autre';
+    btns.forEach(b => b.disabled = false);
+    $('#idea-loading').classList.add('hidden');
+    $('#idea-next').textContent = '🔀 Une autre';
     if(!$('#s-sing').classList.contains('active')) return;   // on a quitté l'écran entre-temps
     if(!got){ toast("Impossible de charger une chanson. Vérifie ta connexion."); return; }
     savePlayed([...loadPlayed(), got.song.key]);
     state.idea = got;
+    const cat = CATS.find(c => c.id === catId);
+    $('#idea-cat').textContent = cat ? cat.label : '🎲 Au hasard';
     $('#idea-title').textContent = got.song.title;
     $('#idea-artist').textContent = got.song.artist;
     $('#title').value = got.song.title + ' — ' + got.song.artist;
-    ib.classList.add('hidden');
+    $('#idea-pick').classList.add('hidden');
     $('#idea').classList.remove('hidden');
   }
 
@@ -882,19 +906,20 @@ Coldplay|Viva la Vida` }
   $('#sing-back').addEventListener('click', () => {
     state.orig = null; $('#sing-after').classList.add('hidden'); rec1.reset(); resetIdea(); show('s-choose');
   });
-  (() => {
-    const box = $('#cats');
+  function buildCats(box, onPick){
     const rnd = document.createElement('button');
     rnd.className = 'btn rand'; rnd.textContent = '🎲 Au hasard (toutes catégories)';
-    rnd.addEventListener('click', () => startMusic('all'));
+    rnd.addEventListener('click', () => onPick('all'));
     box.appendChild(rnd);
     CATS.forEach(c => {
       const b = document.createElement('button');
       b.className = 'btn'; b.textContent = c.label;
-      b.addEventListener('click', () => startMusic(c.id));
+      b.addEventListener('click', () => onPick(c.id));
       box.appendChild(b);
     });
-  })();
+  }
+  buildCats($('#cats'), startMusic);
+  buildCats($('#idea-cats'), loadIdea);
 
   const rate = () => state.slow ? 0.75 : 1;
   $$('.slow').forEach(cb => cb.addEventListener('change', () => {
@@ -928,8 +953,10 @@ Coldplay|Viva la Vida` }
   }));
   $('#to-imitate').addEventListener('click', () => show('s-imitate'));
   $('#other-part').addEventListener('click', otherPart);
-  $('#idea-btn').addEventListener('click', loadIdea);
-  $('#idea-next').addEventListener('click', loadIdea);
+  $('#idea-btn').addEventListener('click', openIdeaPicker);
+  $('#idea-change').addEventListener('click', openIdeaPicker);
+  $('#idea-close').addEventListener('click', resetIdea);
+  $('#idea-next').addEventListener('click', () => loadIdea(state.ideaCat || 'all'));
   $('#idea-play').addEventListener('click', e => { if(state.idea) play(state.idea.buf, e.currentTarget); });
   $('#other-song').addEventListener('click', () => { state.preview = null; state.orig = null; show('s-choose'); });
 
