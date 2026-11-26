@@ -139,7 +139,7 @@
         <li>L'appli retourne son imitation : si c'est bien fait, la chanson réapparaît. À lui de deviner !</li>
         <li>Chanson trouvée = 1 point. Puis on inverse les rôles.</li>
       </ol>
-      <p>Pas envie de chanter ? Choisis une catégorie : l'appli tire un extrait de 5 secondes d'une vraie chanson et c'est lui qu'on écoute à l'envers (connexion internet nécessaire).</p>
+      <p>Pas envie de chanter ? Choisis une catégorie : l'appli tire un extrait de 3 secondes d'une vraie chanson et c'est lui qu'on écoute à l'envers (connexion internet nécessaire).</p>
       <p>Astuce : choisis des paroles bien articulées et chante sans musique derrière.</p>
     </details>
   </section>
@@ -150,7 +150,7 @@
     <h2>On joue quoi ?</h2>
     <p class="hint">C'est <span class="guesser"></span> qui devra deviner.</p>
     <button class="btn primary big" id="choose-sing">🎤 <span class="singer"></span> chante</button>
-    <div class="cat-title">🎵 Ou un extrait mystère de 5 secondes</div>
+    <div class="cat-title">🎵 Ou un extrait mystère de 3 secondes</div>
     <div class="cats" id="cats"></div>
     <div class="loading hidden" id="loading">Recherche d'un extrait…</div>
   </section>
@@ -238,6 +238,7 @@
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const MAX_SEC = 30;
+  const CLIP_SEC = 3;   // durée des extraits musicaux
 
   // ---------- État ----------
   const state = { names:['Joueur 1','Joueur 2'], scores:[0,0], singer:0, round:1,
@@ -439,7 +440,7 @@ Coldplay|Viva la Vida` }
     $('#round').textContent = 'Manche ' + state.round;
     const singer = state.names[state.singer];
     $('#listen-hint').textContent = state.mode === 'music'
-      ? "Voici un extrait mystère de 5 secondes… à l'envers. Écoute-le autant de fois que tu veux, puis imite ces sons le plus fidèlement possible."
+      ? "Voici un extrait mystère de 3 secondes… à l'envers. Écoute-le autant de fois que tu veux, puis imite ces sons le plus fidèlement possible."
       : `Voici la chanson de ${singer}… à l'envers. Écoute-la autant de fois que tu veux, puis tu devras imiter ces sons le plus fidèlement possible.`;
     $('#orig-play').textContent = state.mode === 'music' ? "▶ Écouter l'extrait original" : `▶ Écouter l'original de ${singer}`;
   }
@@ -551,9 +552,9 @@ Coldplay|Viva la Vida` }
     if(!r.ok) throw new Error('http ' + r.status);
     return decode(await r.arrayBuffer());
   }
-  // Découpe 5 s dans l'aperçu, de préférence dans un passage fort (souvent le refrain)
+  // Découpe CLIP_SEC secondes dans l'aperçu, de préférence dans un passage fort (souvent le refrain)
   function makeClip(src){
-    const sr = src.sampleRate, n = src.length, ch = src.numberOfChannels, clipLen = Math.floor(sr * 5);
+    const sr = src.sampleRate, n = src.length, ch = src.numberOfChannels, clipLen = Math.floor(sr * CLIP_SEC);
     if(n < clipLen + sr) return null;
     const mono = new Float32Array(n);
     for(let c = 0; c < ch; c++){ const d = src.getChannelData(c); for(let i = 0; i < n; i++) mono[i] += d[i] / ch; }
@@ -561,7 +562,7 @@ Coldplay|Viva la Vida` }
     for(let b = 0; b < nb; b++){
       let s = 0; for(let i = b * blk, end = (b + 1) * blk; i < end; i += 4) s += mono[i] * mono[i]; e[b] = s;
     }
-    const win = 20, cands = [];
+    const win = CLIP_SEC * 4, cands = [];
     for(let b = 4; b + win <= nb - 2; b += 2){ let s = 0; for(let k = 0; k < win; k++) s += e[b + k]; cands.push([s, b]); }
     if(!cands.length) return null;
     cands.sort((x, y) => y[0] - x[0]);
