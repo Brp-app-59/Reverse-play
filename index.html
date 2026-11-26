@@ -79,6 +79,16 @@
     transform-origin:left;transform:scaleX(0);transition:transform .06s}
 
   .count{text-align:center;color:var(--muted);font-size:14px;margin-top:8px}
+  .cat-title{margin:26px 0 4px;font-weight:700}
+  .cats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+  .cats .btn{margin:0;padding:14px 10px;font-size:15px;line-height:1.25}
+  .cats .btn.rand{grid-column:1 / -1;background:linear-gradient(135deg,#2f2470,#4b2a7a);border-color:var(--accent2)}
+  .cats .btn:disabled{opacity:.45}
+  .loading{text-align:center;color:var(--muted);margin-top:16px}
+  .loading::before{content:"";display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;
+    border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .back{background:none;border:0;color:var(--muted);font-size:14px;padding:0;margin-bottom:10px;font-family:inherit}
   .reveal{margin-top:18px}
   .answer-box{text-align:center;padding:16px;border-radius:18px;border:1px dashed var(--accent);margin-bottom:6px}
   .answer-box small{color:var(--muted)}
@@ -129,12 +139,25 @@
         <li>L'appli retourne son imitation : si c'est bien fait, la chanson réapparaît. À lui de deviner !</li>
         <li>Chanson trouvée = 1 point. Puis on inverse les rôles.</li>
       </ol>
+      <p>Pas envie de chanter ? Choisis une catégorie : l'appli tire un extrait de 5 secondes d'une vraie chanson et c'est lui qu'on écoute à l'envers (connexion internet nécessaire).</p>
       <p>Astuce : choisis des paroles bien articulées et chante sans musique derrière.</p>
     </details>
   </section>
 
+  <!-- ÉCRAN 0 : CHOIX DE LA MANCHE -->
+  <section class="screen" id="s-choose">
+    <div class="step">Nouvelle manche</div>
+    <h2>On joue quoi ?</h2>
+    <p class="hint">C'est <span class="guesser"></span> qui devra deviner.</p>
+    <button class="btn primary big" id="choose-sing">🎤 <span class="singer"></span> chante</button>
+    <div class="cat-title">🎵 Ou un extrait mystère de 5 secondes</div>
+    <div class="cats" id="cats"></div>
+    <div class="loading hidden" id="loading">Recherche d'un extrait…</div>
+  </section>
+
   <!-- ÉCRAN 1 : CHANTER -->
   <section class="screen" id="s-sing">
+    <button class="back" id="sing-back">← Changer de mode</button>
     <div class="step">Étape 1 / 3</div>
     <h2><span class="singer"></span>, chante !</h2>
     <p class="hint">Chante un bout de chanson, refrain ou couplet. <span class="guesser"></span> ne doit rien entendre&nbsp;!</p>
@@ -155,7 +178,7 @@
   <section class="screen" id="s-listen">
     <div class="step">Étape 2 / 3</div>
     <h2><span class="guesser"></span>, écoute bien</h2>
-    <p class="hint">Voici la chanson de <span class="singer"></span>… à l'envers. Écoute-la autant de fois que tu veux, puis tu devras imiter ces sons le plus fidèlement possible.</p>
+    <p class="hint" id="listen-hint"></p>
     <button class="btn primary big" id="listen-play">▶ Écouter à l'envers</button>
     <label class="toggle"><input type="checkbox" class="slow"> 🐢 Ralenti (plus facile à mémoriser)</label>
     <div class="count" id="listen-count"></div>
@@ -194,7 +217,7 @@
         <div class="answer" id="answer"></div>
         <small id="answer-sub"></small>
       </div>
-      <button class="btn" id="orig-play">▶ Écouter l'original de <span class="singer"></span></button>
+      <button class="btn" id="orig-play"></button>
       <p class="question"><span class="guesser"></span> a trouvé ?</p>
       <div class="row">
         <button class="btn ok" id="found">✓ Trouvé (+1)</button>
@@ -218,7 +241,174 @@
 
   // ---------- État ----------
   const state = { names:['Joueur 1','Joueur 2'], scores:[0,0], singer:0, round:1,
-                  orig:null, imit:null, title:'', listens:0, slow:false };
+                  orig:null, imit:null, title:'', listens:0, slow:false,
+                  mode:'sing', song:null };
+
+  // ---------- Catalogue (artiste | titre) ----------
+  const CATS = [
+    { id:'fr', label:'🇫🇷 Tubes français', songs:`Stromae|Alors on danse
+Indila|Dernière danse
+Céline Dion|Pour que tu m'aimes encore
+Johnny Hallyday|Allumer le feu
+Michel Sardou|Les lacs du Connemara
+Joe Dassin|Les Champs-Élysées
+Christophe Maé|Il est où le bonheur
+Kendji Girac|Andalouse
+Zaz|Je veux
+Louane|Jour 1
+Jean-Jacques Goldman|Envole-moi
+Francis Cabrel|Je l'aime à mourir
+Vianney|Je m'en vais
+Patrick Bruel|Casser la voix
+France Gall|Ella, elle l'a
+Mylène Farmer|Désenchantée
+Calogero|En apesanteur
+Claude François|Alexandrie Alexandra
+Daniel Balavoine|L'Aziza
+Jacques Dutronc|Il est cinq heures, Paris s'éveille` },
+    { id:'80', label:'📼 Années 80', songs:`Michael Jackson|Billie Jean
+Queen|Another One Bites the Dust
+Cyndi Lauper|Girls Just Want to Have Fun
+a-ha|Take On Me
+Whitney Houston|I Wanna Dance with Somebody
+Bon Jovi|Livin' on a Prayer
+Europe|The Final Countdown
+Toto|Africa
+Madonna|Like a Virgin
+Wham!|Wake Me Up Before You Go-Go
+Rick Astley|Never Gonna Give You Up
+Kim Wilde|Cambodia
+Desireless|Voyage voyage
+Indochine|L'aventurier
+Gold|Capitaine abandonné
+Lionel Richie|Hello
+Survivor|Eye of the Tiger
+Images|Les démons de minuit
+Début de Soirée|Nuit de folie
+Jean-Pierre François|Je te survivrai` },
+    { id:'90', label:'💿 Années 90', songs:`Spice Girls|Wannabe
+Britney Spears|...Baby One More Time
+Backstreet Boys|I Want It That Way
+Nirvana|Smells Like Teen Spirit
+Haddaway|What Is Love
+Eiffel 65|Blue (Da Ba Dee)
+Aqua|Barbie Girl
+Ricky Martin|Livin' la Vida Loca
+Lou Bega|Mambo No. 5
+Oasis|Wonderwall
+TLC|No Scrubs
+Céline Dion|My Heart Will Go On
+2Be3|Partir un jour
+Larusso|Tu m'oublieras
+Zebda|Tomber la chemise
+Manau|La tribu de Dana
+Gala|Freed from Desire
+Alliance Ethnik|Simple et funky
+Ace of Base|All That She Wants
+Las Ketchup|Aserejé` },
+    { id:'00', label:'📱 Années 2000', songs:`Shakira|Hips Don't Lie
+Beyoncé|Crazy in Love
+Black Eyed Peas|I Gotta Feeling
+Lady Gaga|Poker Face
+Rihanna|Umbrella
+Outkast|Hey Ya!
+Amy Winehouse|Rehab
+Eminem|Lose Yourself
+Britney Spears|Toxic
+Kylie Minogue|Can't Get You Out of My Head
+Christophe Willem|Double je
+Diam's|La boulette
+Jenifer|Au soleil
+Corneille|Parce qu'on vient de loin
+Daft Punk|One More Time
+Kyo|Le chemin
+Shy'm|Femme de couleur
+Superbus|Lola
+Grégoire|Toi + moi
+Magic System|Premier gaou` },
+    { id:'now', label:'🔥 Hits récents', songs:`Dua Lipa|Levitating
+The Weeknd|Blinding Lights
+Ed Sheeran|Shape of You
+Luis Fonsi|Despacito
+Harry Styles|As It Was
+Miley Cyrus|Flowers
+Mark Ronson|Uptown Funk
+Billie Eilish|bad guy
+Aya Nakamura|Djadja
+Angèle|Tout oublier
+Stromae|Santé
+Clara Luciani|La grenade
+Gims|Sapés comme jamais
+Imagine Dragons|Believer
+Sabrina Carpenter|Espresso
+Pharrell Williams|Happy
+Slimane|Mon amour
+Zaho de Sagazan|La symphonie des éclairs
+Lady Gaga|Die With A Smile
+Jain|Makeba` },
+    { id:'rap', label:'🎙️ Rap français', songs:`PNL|Au DD
+Nekfeu|On verra
+Orelsan|Basique
+Jul|Tchikita
+Ninho|Lettre à une femme
+13 Organisé|Bande organisée
+IAM|Je danse le Mia
+MC Solaar|Caroline
+Soprano|Ferrari
+Bigflo & Oli|Dommage
+Gims|Bella
+Niska|Réseaux
+Damso|Macarena
+Booba|Validée
+Naps|La kiffance
+Sexion d'Assaut|Wati by Night
+Diam's|DJ
+Heuss L'enfoiré|Khapta
+Tiakola|Meuda
+Lomepal|Trop beau` },
+    { id:'disney', label:'🏰 Disney & dessins animés', songs:`Anaïs Delva|Libérée, délivrée
+Jean Reno|Hakuna Matata
+Paolo Domingo|Ce rêve bleu
+Henri Salvador|Sous l'océan
+Richard Darbois|Il en faut peu pour être heureux
+Cerise Calixte|Le bleu lumière
+Encanto|Ne parlons pas de Bruno
+Charlotte Hervieux|Ce n'est pas la fin
+Laura Mayne|L'air du vent
+Mulan|Comme un homme
+Charlélie Couture|Je suis ton ami
+Les Aristochats|Tout le monde veut devenir un cat
+Maeva Méline|Où est la vraie vie
+Coco|Ne m'oublie pas
+Hercule|De zéro en héros
+Le Roi Lion|L'histoire de la vie
+La Belle et la Bête|C'est la fête
+Bernard Minet|Les Chevaliers du Zodiaque
+Dorothée|Hou ! La menteuse
+Pokémon|Attrapez-les tous` },
+    { id:'rock', label:'🎸 Rock', songs:`Queen|Bohemian Rhapsody
+AC/DC|Highway to Hell
+The White Stripes|Seven Nation Army
+Guns N' Roses|Sweet Child O' Mine
+The Rolling Stones|(I Can't Get No) Satisfaction
+Téléphone|Un autre monde
+Noir Désir|Le vent nous portera
+Indochine|J'ai demandé à la lune
+Kings of Leon|Use Somebody
+Red Hot Chili Peppers|Californication
+Linkin Park|In the End
+Muse|Uprising
+The Beatles|Hey Jude
+Bon Jovi|It's My Life
+Green Day|Boulevard of Broken Dreams
+Arctic Monkeys|Do I Wanna Know?
+The Cranberries|Zombie
+Louise Attaque|J't'emmène au vent
+Trust|Antisocial
+Coldplay|Viva la Vida` }
+  ].map(c => ({ ...c, songs: c.songs.split('\n').map(l => {
+    const [artist, title] = l.split('|'); return { artist, title, key: c.id + ':' + title };
+  }) }));
 
   function save(){
     try{ localStorage.setItem('reverseplay', JSON.stringify({
@@ -247,6 +437,11 @@
       el.classList.toggle('sing', i === state.singer);
     });
     $('#round').textContent = 'Manche ' + state.round;
+    const singer = state.names[state.singer];
+    $('#listen-hint').textContent = state.mode === 'music'
+      ? "Voici un extrait mystère de 5 secondes… à l'envers. Écoute-le autant de fois que tu veux, puis imite ces sons le plus fidèlement possible."
+      : `Voici la chanson de ${singer}… à l'envers. Écoute-la autant de fois que tu veux, puis tu devras imiter ces sons le plus fidèlement possible.`;
+    $('#orig-play').textContent = state.mode === 'music' ? "▶ Écouter l'extrait original" : `▶ Écouter l'original de ${singer}`;
   }
 
   function show(id){
@@ -305,6 +500,135 @@
     const a = buf.getChannelData(0), b = r.getChannelData(0);
     for(let i = 0, n = a.length; i < n; i++) b[i] = a[n - 1 - i];
     revCache.set(buf, r); return r;
+  }
+
+  // ---------- Extraits musicaux (aperçus officiels iTunes, Deezer en secours) ----------
+  const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+                             .replace(/[^a-z0-9]+/g, ' ').trim();
+  function titleMatches(found, wanted){
+    const a = norm(found), b = norm(wanted);
+    if(!a || !b) return false;
+    if(a.includes(b) || b.includes(a)) return true;
+    const w = b.split(' ').filter(x => x.length > 2).slice(0, 2);
+    return w.length > 0 && w.every(x => a.includes(x));
+  }
+  function withTimeout(ms){ const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; }
+  let jsonpN = 0;
+  function jsonp(url, ms = 10000){
+    return new Promise((res, rej) => {
+      const cb = '__rp' + (++jsonpN), s = document.createElement('script');
+      const done = () => { window[cb] = () => {}; s.remove(); clearTimeout(t); };
+      const t = setTimeout(() => { done(); rej(new Error('timeout')); }, ms);
+      window[cb] = d => { done(); res(d); };
+      s.onerror = () => { done(); rej(new Error('jsonp')); };
+      s.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb;
+      document.head.appendChild(s);
+    });
+  }
+  async function findItunes(song){
+    const url = 'https://itunes.apple.com/search?entity=song&country=FR&limit=10&term='
+              + encodeURIComponent(song.artist + ' ' + song.title);
+    let data;
+    try{ const r = await fetch(url, { signal: withTimeout(10000) }); data = await r.json(); }
+    catch(e){ data = await jsonp(url); }
+    const hit = ((data && data.results) || []).find(x => x.previewUrl && titleMatches(x.trackName, song.title));
+    return hit ? hit.previewUrl : null;
+  }
+  async function findDeezer(song){
+    const d = await jsonp('https://api.deezer.com/search?output=jsonp&limit=10&q='
+                          + encodeURIComponent(song.artist + ' ' + song.title));
+    const hit = ((d && d.data) || []).find(x => x.preview && titleMatches(x.title, song.title));
+    return hit ? hit.preview : null;
+  }
+  function decode(arr){
+    return new Promise((res, rej) => {
+      const p = ac().decodeAudioData(arr, res, rej);
+      if(p && p.then) p.then(res, rej);
+    });
+  }
+  async function loadPreview(url){
+    const r = await fetch(url, { signal: withTimeout(15000) });
+    if(!r.ok) throw new Error('http ' + r.status);
+    return decode(await r.arrayBuffer());
+  }
+  // Découpe 5 s dans l'aperçu, de préférence dans un passage fort (souvent le refrain)
+  function makeClip(src){
+    const sr = src.sampleRate, n = src.length, ch = src.numberOfChannels, clipLen = Math.floor(sr * 5);
+    if(n < clipLen + sr) return null;
+    const mono = new Float32Array(n);
+    for(let c = 0; c < ch; c++){ const d = src.getChannelData(c); for(let i = 0; i < n; i++) mono[i] += d[i] / ch; }
+    const blk = Math.floor(sr / 4), nb = Math.floor(n / blk), e = new Float32Array(nb);
+    for(let b = 0; b < nb; b++){
+      let s = 0; for(let i = b * blk, end = (b + 1) * blk; i < end; i += 4) s += mono[i] * mono[i]; e[b] = s;
+    }
+    const win = 20, cands = [];
+    for(let b = 4; b + win <= nb - 2; b += 2){ let s = 0; for(let k = 0; k < win; k++) s += e[b + k]; cands.push([s, b]); }
+    if(!cands.length) return null;
+    cands.sort((x, y) => y[0] - x[0]);
+    const top = cands.slice(0, Math.max(1, Math.ceil(cands.length * 0.3)));
+    const start = top[Math.floor(Math.random() * top.length)][1] * blk;
+    let peak = 0;
+    for(let i = 0; i < clipLen; i++){ const a = Math.abs(mono[start + i]); if(a > peak) peak = a; }
+    if(peak < 0.01) return null;
+    const gain = Math.min(0.9 / peak, 4);
+    const out = ac().createBuffer(1, clipLen, sr), d = out.getChannelData(0), fade = Math.floor(sr * 0.05);
+    for(let i = 0; i < clipLen; i++){
+      let v = mono[start + i] * gain;
+      if(i < fade) v *= i / fade; else if(i > clipLen - 1 - fade) v *= (clipLen - 1 - i) / fade;
+      d[i] = v;
+    }
+    return out;
+  }
+  async function fetchClip(song){
+    for(const find of [findItunes, findDeezer]){
+      try{
+        const url = await find(song);
+        if(!url) continue;
+        const clip = makeClip(await loadPreview(url));
+        if(clip) return clip;
+      }catch(e){}
+    }
+    return null;
+  }
+
+  function loadPlayed(){ try{ return JSON.parse(localStorage.getItem('rp-played') || '[]'); }catch(e){ return []; } }
+  function savePlayed(a){ try{ localStorage.setItem('rp-played', JSON.stringify(a.slice(-300))); }catch(e){} }
+  function pickSongs(catId){
+    const pool = catId === 'all' ? CATS.flatMap(c => c.songs) : CATS.find(c => c.id === catId).songs;
+    const played = new Set(loadPlayed());
+    let fresh = pool.filter(s => !played.has(s.key));
+    if(!fresh.length){   // catégorie épuisée : on la remet à zéro
+      savePlayed(loadPlayed().filter(k => !pool.some(s => s.key === k)));
+      fresh = pool.slice();
+    }
+    for(let i = fresh.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [fresh[i], fresh[j]] = [fresh[j], fresh[i]]; }
+    return fresh;
+  }
+
+  let loadingClip = false;
+  async function startMusic(catId){
+    if(loadingClip) return; loadingClip = true;
+    stopPlayback();
+    session('playback');
+    ac().resume().catch(() => {});   // déverrouillage audio dans le geste
+    const btns = $$('#cats .btn, #choose-sing');
+    btns.forEach(b => b.disabled = true);
+    $('#loading').classList.remove('hidden');
+    let got = null, tries = 0;
+    for(const song of pickSongs(catId)){
+      if(++tries > 4) break;
+      const clip = await fetchClip(song);
+      if(clip){ got = { song, clip }; break; }
+    }
+    loadingClip = false;
+    btns.forEach(b => b.disabled = false);
+    $('#loading').classList.add('hidden');
+    if(!$('#s-choose').classList.contains('active')) return;   // on a quitté l'écran entre-temps
+    if(!got){ toast("Impossible de charger un extrait. Vérifie ta connexion, ou chante à la place 🎤"); return; }
+    savePlayed([...loadPlayed(), got.song.key]);
+    state.mode = 'music'; state.song = got.song; state.orig = got.clip; state.imit = null; state.title = '';
+    state.listens = 0; $('#listen-count').textContent = '';
+    show('s-listen');
   }
 
   let playing = null;
@@ -428,14 +752,33 @@
 
   function newRound(){
     state.orig = state.imit = null; state.title = ''; state.listens = 0;
+    state.mode = 'sing'; state.song = null;
     $('#title').value = '';
     $('#sing-after').classList.add('hidden');
     $('#imit-after').classList.add('hidden');
     $('#reveal').classList.add('hidden');
     $('#reveal-btn').classList.remove('hidden');
     rec1.reset(); rec2.reset();
-    show('s-sing');
+    show('s-choose');
   }
+
+  $('#choose-sing').addEventListener('click', () => { state.mode = 'sing'; show('s-sing'); });
+  $('#sing-back').addEventListener('click', () => {
+    state.orig = null; $('#sing-after').classList.add('hidden'); rec1.reset(); show('s-choose');
+  });
+  (() => {
+    const box = $('#cats');
+    const rnd = document.createElement('button');
+    rnd.className = 'btn rand'; rnd.textContent = '🎲 Au hasard (toutes catégories)';
+    rnd.addEventListener('click', () => startMusic('all'));
+    box.appendChild(rnd);
+    CATS.forEach(c => {
+      const b = document.createElement('button');
+      b.className = 'btn'; b.textContent = c.label;
+      b.addEventListener('click', () => startMusic(c.id));
+      box.appendChild(b);
+    });
+  })();
 
   const rate = () => state.slow ? 0.75 : 1;
   $$('.slow').forEach(cb => cb.addEventListener('change', () => {
@@ -481,7 +824,10 @@
   $('#result-play').addEventListener('click', e => play(state.imit, e.currentTarget, { reverse:true }));
   $('#reveal-btn').addEventListener('click', () => {
     stopPlayback();
-    if(state.title){
+    if(state.mode === 'music' && state.song){
+      $('#answer').textContent = '« ' + state.song.title + ' »';
+      $('#answer-sub').textContent = state.song.artist;
+    } else if(state.title){
       $('#answer').textContent = '« ' + state.title + ' »';
       $('#answer-sub').textContent = '';
     } else {
