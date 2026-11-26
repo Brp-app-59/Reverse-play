@@ -182,6 +182,10 @@
     <button class="btn primary big" id="listen-play">▶ Écouter à l'envers</button>
     <label class="toggle"><input type="checkbox" class="slow"> 🐢 Ralenti (plus facile à mémoriser)</label>
     <div class="count" id="listen-count"></div>
+    <div class="row hidden" id="music-tools">
+      <button class="btn" id="other-part">🔁 Autre passage</button>
+      <button class="btn" id="other-song">🎵 Autre chanson</button>
+    </div>
     <button class="btn" id="to-imitate">Je suis prêt·e à imiter →</button>
   </section>
 
@@ -443,6 +447,7 @@ Coldplay|Viva la Vida` }
       ? "Voici un extrait mystère de 3 secondes… à l'envers. Écoute-le autant de fois que tu veux, puis imite ces sons le plus fidèlement possible."
       : `Voici la chanson de ${singer}… à l'envers. Écoute-la autant de fois que tu veux, puis tu devras imiter ces sons le plus fidèlement possible.`;
     $('#orig-play').textContent = state.mode === 'music' ? "▶ Écouter l'extrait original" : `▶ Écouter l'original de ${singer}`;
+    $('#music-tools').classList.toggle('hidden', state.mode !== 'music');
   }
 
   function show(id){
@@ -552,41 +557,80 @@ Coldplay|Viva la Vida` }
     if(!r.ok) throw new Error('http ' + r.status);
     return decode(await r.arrayBuffer());
   }
-  // Découpe CLIP_SEC secondes dans l'aperçu, de préférence dans un passage fort (souvent le refrain)
-  function makeClip(src){
-    const sr = src.sampleRate, n = src.length, ch = src.numberOfChannels, clipLen = Math.floor(sr * CLIP_SEC);
-    if(n < clipLen + sr) return null;
-    const mono = new Float32Array(n);
-    for(let c = 0; c < ch; c++){ const d = src.getChannelData(c); for(let i = 0; i < n; i++) mono[i] += d[i] / ch; }
-    const blk = Math.floor(sr / 4), nb = Math.floor(n / blk), e = new Float32Array(nb);
+  // Filtre passe-haut / passe-bas (biquad, Q = 0,707)
+  function biquad(x, hp, f, sr){
+    const w = 2 * Math.PI * f / sr, cs = Math.cos(w), al = Math.sin(w) / Math.SQRT2;
+    const b0 = hp ? (1 + cs) / 2 : (1 - cs) / 2, b1 = hp ? -(1 + cs) : 1 - cs, b2 = b0;
+    const a0 = 1 + al, a1 = -2 * cs, a2 = 1 - al;
+    const y = new Float32Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for(let i = 0; i < x.length; i++){
+      const v = x[i], o = (b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+      x2 = x1; x1 = v; y2 = y1; y1 = o; y[i] = o;
+    }
+    return y;
+  }
+  // Repère les passages chantés : la voix est mixée au centre et occupe la bande 250–3500 Hz,
+  // alors que les instruments sont souvent répartis à gauche/droite (même principe que le karaoké).
+  function analyze(src){
+    const sr = src.sampleRate, n = src.length, ch = src.numberOfChannels;
+    if(n < sr * (CLIP_SEC + 1)) return null;
+    const L = src.getChannelData(0), R = ch > 1 ? src.getChannelData(1) : L;
+    const mid = new Float32Array(n), side = new Float32Array(n);
+    for(let i = 0; i < n; i++){ mid[i] = (L[i] + R[i]) / 2; side[i] = (L[i] - R[i]) / 2; }
+    const bp = x => biquad(biquad(x, true, 250, sr), false, 3500, sr);
+    const mB = bp(mid), sB = ch > 1 ? bp(side) : null;
+    const blk = Math.floor(sr / 4), nb = Math.floor(n / blk);
+    const full = new Float32Array(nb), voc = new Float32Array(nb);
     for(let b = 0; b < nb; b++){
-      let s = 0; for(let i = b * blk, end = (b + 1) * blk; i < end; i += 4) s += mono[i] * mono[i]; e[b] = s;
+      let f = 0, m = 0, s = 0;
+      for(let i = b * blk, end = (b + 1) * blk; i < end; i += 2){
+        f += mid[i] * mid[i]; m += mB[i] * mB[i]; if(sB) s += sB[i] * sB[i];
+      }
+      full[b] = f; voc[b] = Math.max(0, m - 1.5 * s);
     }
     const win = CLIP_SEC * 4, cands = [];
-    for(let b = 4; b + win <= nb - 2; b += 2){ let s = 0; for(let k = 0; k < win; k++) s += e[b + k]; cands.push([s, b]); }
+    for(let b = 2; b + win <= nb - 1; b++){
+      let f = 0, v = 0;
+      for(let k = 0; k < win; k++){ f += full[b + k]; v += voc[b + k]; }
+      cands.push({ b, f, score: v / (f + 1e-9) });
+    }
     if(!cands.length) return null;
-    cands.sort((x, y) => y[0] - x[0]);
-    const top = cands.slice(0, Math.max(1, Math.ceil(cands.length * 0.3)));
-    const start = top[Math.floor(Math.random() * top.length)][1] * blk;
+    const fs = cands.map(c => c.f).sort((x, y) => x - y), med = fs[Math.floor(fs.length / 2)];
+    const ok = cands.filter(c => c.f > med * 0.35);   // on écarte les passages trop calmes
+    ok.sort((x, y) => y.score - x.score);
+    return ok.length ? { mid, sr, blk, win, cands: ok } : null;
+  }
+  // Découpe CLIP_SEC secondes parmi les meilleurs passages chantés pas encore utilisés
+  function makeClip(an, used = []){
+    const { mid, sr, blk, win } = an, clipLen = Math.floor(sr * CLIP_SEC);
+    let free = an.cands.filter(c => used.every(u => Math.abs(c.b - u) >= win));
+    if(!free.length) free = an.cands;
+    const pool = [];
+    for(const c of free){
+      if(pool.every(p => Math.abs(p.b - c.b) >= win / 2)) pool.push(c);
+      if(pool.length === 2) break;
+    }
+    const c = pool[Math.floor(Math.random() * pool.length)], start = c.b * blk;
     let peak = 0;
-    for(let i = 0; i < clipLen; i++){ const a = Math.abs(mono[start + i]); if(a > peak) peak = a; }
+    for(let i = 0; i < clipLen; i++){ const a = Math.abs(mid[start + i]); if(a > peak) peak = a; }
     if(peak < 0.01) return null;
     const gain = Math.min(0.9 / peak, 4);
     const out = ac().createBuffer(1, clipLen, sr), d = out.getChannelData(0), fade = Math.floor(sr * 0.05);
     for(let i = 0; i < clipLen; i++){
-      let v = mono[start + i] * gain;
+      let v = mid[start + i] * gain;
       if(i < fade) v *= i / fade; else if(i > clipLen - 1 - fade) v *= (clipLen - 1 - i) / fade;
       d[i] = v;
     }
-    return out;
+    return { buf: out, b: c.b };
   }
   async function fetchClip(song){
     for(const find of [findItunes, findDeezer]){
       try{
         const url = await find(song);
         if(!url) continue;
-        const clip = makeClip(await loadPreview(url));
-        if(clip) return clip;
+        const an = analyze(await loadPreview(url));
+        const clip = an && makeClip(an);
+        if(clip) return { an, clip };
       }catch(e){}
     }
     return null;
@@ -618,8 +662,8 @@ Coldplay|Viva la Vida` }
     let got = null, tries = 0;
     for(const song of pickSongs(catId)){
       if(++tries > 4) break;
-      const clip = await fetchClip(song);
-      if(clip){ got = { song, clip }; break; }
+      const r = await fetchClip(song);
+      if(r){ got = { song, ...r }; break; }
     }
     loadingClip = false;
     btns.forEach(b => b.disabled = false);
@@ -627,9 +671,21 @@ Coldplay|Viva la Vida` }
     if(!$('#s-choose').classList.contains('active')) return;   // on a quitté l'écran entre-temps
     if(!got){ toast("Impossible de charger un extrait. Vérifie ta connexion, ou chante à la place 🎤"); return; }
     savePlayed([...loadPlayed(), got.song.key]);
-    state.mode = 'music'; state.song = got.song; state.orig = got.clip; state.imit = null; state.title = '';
+    state.mode = 'music'; state.song = got.song; state.orig = got.clip.buf; state.imit = null; state.title = '';
+    state.preview = { an: got.an, used: [got.clip.b] };
     state.listens = 0; $('#listen-count').textContent = '';
     show('s-listen');
+  }
+
+  // Le passage tiré n'a pas de paroles ? On en prend un autre dans la même chanson
+  function otherPart(){
+    if(!state.preview) return;
+    const r = makeClip(state.preview.an, state.preview.used);
+    if(!r){ toast("Pas d'autre passage dans cette chanson, essaie-en une autre."); return; }
+    stopPlayback();
+    state.preview.used.push(r.b);
+    state.orig = r.buf; state.listens = 0; $('#listen-count').textContent = '';
+    toast('Nouveau passage 🎵');
   }
 
   let playing = null;
@@ -753,7 +809,7 @@ Coldplay|Viva la Vida` }
 
   function newRound(){
     state.orig = state.imit = null; state.title = ''; state.listens = 0;
-    state.mode = 'sing'; state.song = null;
+    state.mode = 'sing'; state.song = null; state.preview = null;
     $('#title').value = '';
     $('#sing-after').classList.add('hidden');
     $('#imit-after').classList.add('hidden');
@@ -812,6 +868,8 @@ Coldplay|Viva la Vida` }
     onStart: () => { state.listens++; $('#listen-count').textContent = 'Écoutes : ' + state.listens; }
   }));
   $('#to-imitate').addEventListener('click', () => show('s-imitate'));
+  $('#other-part').addEventListener('click', otherPart);
+  $('#other-song').addEventListener('click', () => { state.preview = null; state.orig = null; show('s-choose'); });
 
   $('#model-play').addEventListener('click', e => play(state.orig, e.currentTarget, { reverse:true, rate:rate() }));
   $('#imit-replay').addEventListener('click', e => play(state.imit, e.currentTarget));
