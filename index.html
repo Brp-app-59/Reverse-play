@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Reverse Play">
+<meta name="theme-color" content="#120f26">
+<title>Reverse Play</title>
+<style>
+  :root{
+    --bg:#120f26; --card:#221c4a; --line:#3a3270; --text:#f4f1ff; --muted:#a9a2d6;
+    --accent:#ff4fa0; --accent2:#7c5cff; --ok:#27d28a; --ko:#ff6b6b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",Roboto,sans-serif}
+  body{min-height:100vh;min-height:100dvh;
+    background:radial-gradient(120% 60% at 50% 0%,#2b1f6b 0%,var(--bg) 60%) fixed;
+    padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 24px);
+    touch-action:manipulation;-webkit-user-select:none;user-select:none}
+  input{-webkit-user-select:text;user-select:text}
+  .wrap{max-width:460px;margin:0 auto}
+
+  header{display:flex;flex-direction:column;align-items:center;gap:10px;margin-bottom:20px}
+  h1{font-size:30px;margin:0;font-weight:800;letter-spacing:-.5px}
+  h1 .mirror{display:inline-block;transform:scaleX(-1);
+    background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .score{display:flex;gap:8px;width:100%}
+  .pl{flex:1;background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:8px 12px;display:flex;justify-content:space-between;align-items:center;min-width:0}
+  .pl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:6px}
+  .pl.sing{border-color:var(--accent)}
+  .pl b{font-size:22px}
+  .round{font-size:13px;color:var(--muted)}
+
+  .screen{display:none;animation:in .25s ease}
+  .screen.active{display:block}
+  @keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .step{font-size:12px;text-transform:uppercase;letter-spacing:1.5px;color:var(--accent);font-weight:700}
+  h2{font-size:26px;margin:4px 0 8px;line-height:1.15}
+  .hint{color:var(--muted);line-height:1.45;margin:0 0 14px}
+
+  .btn{display:block;width:100%;padding:16px;border-radius:16px;border:1px solid var(--line);
+    background:var(--card);color:var(--text);font-size:17px;font-weight:600;margin-top:10px;
+    font-family:inherit;cursor:pointer}
+  .btn:active{transform:scale(.98)}
+  .btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:0}
+  .btn.big{padding:22px;font-size:20px}
+  .btn.playing{border-color:var(--accent);box-shadow:0 0 0 3px rgba(255,79,160,.3)}
+  .btn.ok{background:var(--ok);border:0;color:#04331e}
+  .btn.ko{background:transparent;border-color:var(--ko);color:var(--ko)}
+  .row{display:flex;gap:10px}.row .btn{flex:1}
+
+  .card{background:rgba(34,28,74,.6);border:1px solid var(--line);border-radius:20px;padding:18px}
+  label{display:block;color:var(--muted);font-size:14px;margin-bottom:12px}
+  input[type=text]{width:100%;padding:14px;border-radius:14px;border:1px solid var(--line);
+    background:#16123a;color:var(--text);font-size:17px;font-family:inherit;margin-top:6px;outline:none}
+  input[type=text]:focus{border-color:var(--accent2)}
+  .toggle{display:flex;align-items:center;gap:10px;margin:14px 2px 0;font-size:15px;color:var(--text)}
+  .toggle input{width:22px;height:22px;accent-color:var(--accent)}
+
+  .recorder{display:flex;flex-direction:column;align-items:center;gap:10px;margin:22px 0 6px}
+  .rec-btn{width:120px;height:120px;border-radius:50%;border:6px solid rgba(255,255,255,.15);
+    background:radial-gradient(circle at 35% 30%,#ff7ab8,var(--accent));
+    box-shadow:0 10px 30px rgba(255,79,160,.35);position:relative;cursor:pointer}
+  .rec-btn::after{content:"";position:absolute;inset:0;margin:auto;width:34px;height:34px;
+    border-radius:50%;background:#fff;transition:.2s}
+  .recording .rec-btn{animation:pulse 1.2s infinite}
+  .recording .rec-btn::after{border-radius:6px;width:30px;height:30px}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,79,160,.6)}100%{box-shadow:0 0 0 26px rgba(255,79,160,0)}}
+  .rec-time{font-variant-numeric:tabular-nums;font-size:22px;font-weight:700}
+  .rec-label{color:var(--muted);font-size:14px}
+  .meter{width:70%;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+  .meter i{display:block;height:100%;background:linear-gradient(90deg,var(--ok),var(--accent));
+    transform-origin:left;transform:scaleX(0);transition:transform .06s}
+
+  .count{text-align:center;color:var(--muted);font-size:14px;margin-top:8px}
+  .reveal{margin-top:18px}
+  .answer-box{text-align:center;padding:16px;border-radius:18px;border:1px dashed var(--accent);margin-bottom:6px}
+  .answer-box small{color:var(--muted)}
+  .answer{font-size:24px;font-weight:800;margin:6px 0 2px;word-break:break-word}
+  .question{text-align:center;font-weight:700;margin:18px 0 0}
+
+  details.rules{margin-top:16px;color:var(--muted);line-height:1.5}
+  details.rules summary{cursor:pointer;color:var(--text);font-weight:600}
+  details.rules ol{padding-left:20px}
+  footer{text-align:center;margin-top:30px}
+  footer button{background:none;border:0;color:var(--muted);text-decoration:underline;font-size:14px;font-family:inherit}
+  .hidden{display:none!important}
+
+  .toast{position:fixed;left:16px;right:16px;max-width:460px;margin:0 auto;
+    bottom:calc(env(safe-area-inset-bottom) + 16px);background:#2d2560;border:1px solid var(--line);
+    padding:14px;border-radius:14px;text-align:center;opacity:0;transform:translateY(10px);
+    transition:.25s;pointer-events:none;line-height:1.4}
+  .toast.show{opacity:1;transform:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Reverse <span class="mirror">Play</span></h1>
+    <div class="score hidden" id="scoreboard">
+      <div class="pl" id="pl0"><span></span><b>0</b></div>
+      <div class="pl" id="pl1"><span></span><b>0</b></div>
+    </div>
+    <div class="round hidden" id="round"></div>
+  </header>
+
+  <!-- ÉCRAN : JOUEURS -->
+  <section class="screen active" id="s-setup">
+    <div class="card">
+      <h2>Les joueurs</h2>
+      <label>Joueur 1<input type="text" id="p1" maxlength="16" placeholder="Prénom" autocomplete="off"></label>
+      <label>Joueur 2<input type="text" id="p2" maxlength="16" placeholder="Prénom" autocomplete="off"></label>
+      <button class="btn primary big" id="start">C'est parti 🎤</button>
+      <button class="btn hidden" id="resume"></button>
+    </div>
+    <details class="rules">
+      <summary>Comment on joue ?</summary>
+      <ol>
+        <li>Le chanteur chante en secret un bout de chanson (5 à 10 secondes suffisent).</li>
+        <li>L'autre joueur l'écoute… à l'envers, autant de fois qu'il veut.</li>
+        <li>Il imite ces sons bizarres le plus fidèlement possible.</li>
+        <li>L'appli retourne son imitation : si c'est bien fait, la chanson réapparaît. À lui de deviner !</li>
+        <li>Chanson trouvée = 1 point. Puis on inverse les rôles.</li>
+      </ol>
+      <p>Astuce : choisis des paroles bien articulées et chante sans musique derrière.</p>
+    </details>
+  </section>
+
+  <!-- ÉCRAN 1 : CHANTER -->
+  <section class="screen" id="s-sing">
+    <div class="step">Étape 1 / 3</div>
+    <h2><span class="singer"></span>, chante !</h2>
+    <p class="hint">Chante un bout de chanson, refrain ou couplet. <span class="guesser"></span> ne doit rien entendre&nbsp;!</p>
+    <input type="text" id="title" placeholder="Titre de la chanson (facultatif, reste caché)" autocomplete="off">
+    <div class="recorder" id="rec1">
+      <button class="rec-btn" aria-label="Enregistrer"></button>
+      <div class="rec-time">0:00</div>
+      <div class="meter"><i></i></div>
+      <div class="rec-label">Appuie pour enregistrer</div>
+    </div>
+    <div class="hidden" id="sing-after">
+      <button class="btn" id="sing-replay">▶ Réécouter</button>
+      <button class="btn primary" id="to-listen">Passer le téléphone à <span class="guesser"></span> →</button>
+    </div>
+  </section>
+
+  <!-- ÉCRAN 2 : ÉCOUTER À L'ENVERS -->
+  <section class="screen" id="s-listen">
+    <div class="step">Étape 2 / 3</div>
+    <h2><span class="guesser"></span>, écoute bien</h2>
+    <p class="hint">Voici la chanson de <span class="singer"></span>… à l'envers. Écoute-la autant de fois que tu veux, puis tu devras imiter ces sons le plus fidèlement possible.</p>
+    <button class="btn primary big" id="listen-play">▶ Écouter à l'envers</button>
+    <label class="toggle"><input type="checkbox" class="slow"> 🐢 Ralenti (plus facile à mémoriser)</label>
+    <div class="count" id="listen-count"></div>
+    <button class="btn" id="to-imitate">Je suis prêt·e à imiter →</button>
+  </section>
+
+  <!-- ÉCRAN 3 : IMITER -->
+  <section class="screen" id="s-imitate">
+    <div class="step">Étape 3 / 3</div>
+    <h2><span class="guesser"></span>, imite !</h2>
+    <p class="hint">Reproduis les sons que tu viens d'entendre, même si ça ne veut rien dire 😅. Plus c'est fidèle, plus la chanson sera reconnaissable une fois retournée.</p>
+    <button class="btn" id="model-play">▶ Réentendre le modèle</button>
+    <label class="toggle"><input type="checkbox" class="slow"> 🐢 Ralenti</label>
+    <div class="recorder" id="rec2">
+      <button class="rec-btn" aria-label="Enregistrer"></button>
+      <div class="rec-time">0:00</div>
+      <div class="meter"><i></i></div>
+      <div class="rec-label">Appuie pour enregistrer</div>
+    </div>
+    <div class="hidden" id="imit-after">
+      <button class="btn" id="imit-replay">▶ Réécouter mon imitation</button>
+      <button class="btn primary" id="to-guess">🔄 Retourner mon imitation →</button>
+    </div>
+  </section>
+
+  <!-- ÉCRAN 4 : DEVINER -->
+  <section class="screen" id="s-guess">
+    <div class="step">Le moment de vérité</div>
+    <h2>Alors, c'est quoi ?</h2>
+    <p class="hint">Ton imitation, remise à l'endroit. <span class="guesser"></span>, quelle chanson se cache là-dedans&nbsp;?</p>
+    <button class="btn primary big" id="result-play">▶ Écouter le résultat</button>
+    <button class="btn" id="reveal-btn">🎉 Révéler la réponse</button>
+    <div class="reveal hidden" id="reveal">
+      <div class="answer-box">
+        <small>C'était…</small>
+        <div class="answer" id="answer"></div>
+        <small id="answer-sub"></small>
+      </div>
+      <button class="btn" id="orig-play">▶ Écouter l'original de <span class="singer"></span></button>
+      <p class="question"><span class="guesser"></span> a trouvé ?</p>
+      <div class="row">
+        <button class="btn ok" id="found">✓ Trouvé (+1)</button>
+        <button class="btn ko" id="missed">✗ Raté</button>
+      </div>
+    </div>
+  </section>
+
+  <footer class="hidden" id="footer">
+    <button id="new-game">Nouvelle partie</button>
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
+  const MAX_SEC = 30;
+
+  // ---------- État ----------
+  const state = { names:['Joueur 1','Joueur 2'], scores:[0,0], singer:0, round:1,
+                  orig:null, imit:null, title:'', listens:0, slow:false };
+
+  function save(){
+    try{ localStorage.setItem('reverseplay', JSON.stringify({
+      names:state.names, scores:state.scores, singer:state.singer, round:state.round })); }catch(e){}
+  }
+  function load(){
+    try{ const d = JSON.parse(localStorage.getItem('reverseplay') || 'null'); if(d) Object.assign(state, d); }catch(e){}
+  }
+
+  // ---------- UI ----------
+  let toastTimer;
+  function toast(msg){
+    const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+  }
+  const fmt = s => Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,'0');
+
+  function fillNames(){
+    const g = 1 - state.singer;
+    $$('.singer').forEach(e => e.textContent = state.names[state.singer]);
+    $$('.guesser').forEach(e => e.textContent = state.names[g]);
+    [0,1].forEach(i => {
+      const el = $('#pl'+i);
+      el.querySelector('span').textContent = (i === state.singer ? '🎤 ' : '') + state.names[i];
+      el.querySelector('b').textContent = state.scores[i];
+      el.classList.toggle('sing', i === state.singer);
+    });
+    $('#round').textContent = 'Manche ' + state.round;
+  }
+
+  function show(id){
+    stopPlayback(); rec1.abort(); rec2.abort();
+    $$('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+    const inGame = id !== 's-setup';
+    ['#scoreboard','#round','#footer'].forEach(s => $(s).classList.toggle('hidden', !inGame));
+    fillNames();
+    window.scrollTo(0,0);
+  }
+
+  // ---------- Audio ----------
+  let ctx = null;
+  function ac(){
+    if(!ctx){ const C = window.AudioContext || window.webkitAudioContext; ctx = new C(); }
+    return ctx;
+  }
+  // iOS 16.4+ : "playback" = son par le haut-parleur, même en mode silencieux
+  function session(t){ try{ if(navigator.audioSession) navigator.audioSession.type = t; }catch(e){} }
+
+  function buildBuffer(chunks, sr){
+    let n = 0; chunks.forEach(c => n += c.length);
+    if(!n) return null;
+    const all = new Float32Array(n); let o = 0;
+    chunks.forEach(c => { all.set(c, o); o += c.length; });
+    let peak = 0;
+    for(let i = 0; i < n; i++){ const a = Math.abs(all[i]); if(a > peak) peak = a; }
+    if(peak < 0.003) return null;
+    // On coupe les silences du début et de la fin
+    const th = Math.max(0.01, peak * 0.08);
+    let s = 0, e = n - 1;
+    while(s < e && Math.abs(all[s]) < th) s++;
+    while(e > s && Math.abs(all[e]) < th) e--;
+    const pad = Math.floor(sr * 0.15);
+    s = Math.max(0, s - pad); e = Math.min(n - 1, e + pad);
+    const len = e - s + 1;
+    if(len < sr * 0.3) return null;
+    // Normalisation du volume + petit fondu pour éviter les clics
+    const gain = Math.min(0.9 / peak, 10);
+    const buf = ac().createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    const fade = Math.min(Math.floor(sr * 0.01), len >> 2);
+    for(let i = 0; i < len; i++){
+      let v = all[s + i] * gain;
+      if(i < fade) v *= i / fade;
+      else if(i > len - 1 - fade) v *= (len - 1 - i) / fade;
+      d[i] = v;
+    }
+    return buf;
+  }
+
+  const revCache = new WeakMap();
+  function rev(buf){
+    let r = revCache.get(buf); if(r) return r;
+    r = ac().createBuffer(1, buf.length, buf.sampleRate);
+    const a = buf.getChannelData(0), b = r.getChannelData(0);
+    for(let i = 0, n = a.length; i < n; i++) b[i] = a[n - 1 - i];
+    revCache.set(buf, r); return r;
+  }
+
+  let playing = null;
+  function stopPlayback(){
+    if(!playing) return;
+    const p = playing; playing = null;
+    try{ p.src.onended = null; p.src.stop(); }catch(e){}
+    if(p.btn){ p.btn.classList.remove('playing'); p.btn.innerHTML = p.label; }
+  }
+  async function play(buf, btn, opts = {}){
+    if(playing && playing.btn === btn){ stopPlayback(); return; }
+    stopPlayback();
+    if(!buf) return;
+    session('playback');
+    const c = ac();
+    try{ await c.resume(); }catch(e){}
+    const src = c.createBufferSource();
+    src.buffer = opts.reverse ? rev(buf) : buf;
+    src.playbackRate.value = opts.rate || 1;
+    src.connect(c.destination);
+    const p = { src, btn, label: btn ? btn.innerHTML : '' };
+    playing = p;
+    if(btn){ btn.classList.add('playing'); btn.innerHTML = '⏹ Stop'; }
+    src.onended = () => { if(playing === p) stopPlayback(); };
+    src.start();
+    if(opts.onStart) opts.onStart();
+  }
+
+  function setupRecorder(root, { onBegin, onDone }){
+    const btn = root.querySelector('.rec-btn'), time = root.querySelector('.rec-time'),
+          bar = root.querySelector('.meter i'), label = root.querySelector('.rec-label');
+    let r = null, starting = false;
+
+    btn.addEventListener('click', () => { if(r) finish(true); else begin(); });
+
+    async function begin(){
+      if(starting) return; starting = true;
+      stopPlayback();
+      if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+        starting = false;
+        toast("Micro indisponible ici. Ouvre l'appli depuis une adresse https (GitHub Pages par exemple).");
+        return;
+      }
+      const c = ac(); c.resume().catch(()=>{});   // déverrouillage audio dans le geste
+      session('play-and-record');
+      let stream;
+      try{
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false } });
+      }catch(e){
+        starting = false; session('playback');
+        toast("Accès au micro refusé. Autorise-le dans Réglages › Safari › Micro.");
+        return;
+      }
+      try{ await c.resume(); }catch(e){}
+      const src = c.createMediaStreamSource(stream);
+      const proc = c.createScriptProcessor(4096, 1, 1);
+      const sink = c.createGain(); sink.gain.value = 0;
+      const chunks = []; let level = 0;
+      proc.onaudioprocess = e => {
+        const d = e.inputBuffer.getChannelData(0);
+        chunks.push(new Float32Array(d));
+        let s = 0; for(let i = 0; i < d.length; i += 8) s += d[i] * d[i];
+        level = Math.sqrt(s / (d.length / 8));
+      };
+      src.connect(proc); proc.connect(sink); sink.connect(c.destination);
+      const t0 = performance.now();
+      r = { stream, src, proc, sink, chunks, raf:0, sr:c.sampleRate };
+      starting = false;
+      root.classList.add('recording');
+      label.textContent = 'Appuie pour arrêter';
+      if(onBegin) onBegin();
+      const tick = () => {
+        if(!r) return;
+        const el = (performance.now() - t0) / 1000;
+        time.textContent = fmt(el);
+        bar.style.transform = `scaleX(${Math.min(1, level * 5)})`;
+        if(el >= MAX_SEC){ finish(true); return; }
+        r.raf = requestAnimationFrame(tick);
+      };
+      tick();
+    }
+
+    function finish(keep){
+      const x = r; r = null;
+      if(!x) return;
+      cancelAnimationFrame(x.raf);
+      x.proc.onaudioprocess = null;
+      try{ x.src.disconnect(); x.proc.disconnect(); x.sink.disconnect(); }catch(e){}
+      x.stream.getTracks().forEach(t => t.stop());   // libère le micro → son plus fort sur iPhone
+      session('playback');
+      root.classList.remove('recording');
+      bar.style.transform = 'scaleX(0)';
+      if(!keep){ label.textContent = 'Appuie pour enregistrer'; time.textContent = '0:00'; return; }
+      const buf = buildBuffer(x.chunks, x.sr);
+      if(!buf){
+        time.textContent = '0:00'; label.textContent = 'Appuie pour enregistrer';
+        toast("Je n'ai rien entendu… Rapproche-toi du micro et recommence.");
+        return;
+      }
+      time.textContent = fmt(buf.duration);
+      label.textContent = 'Appuie pour réenregistrer';
+      onDone(buf);
+    }
+
+    return {
+      abort(){ if(r) finish(false); },
+      reset(){ if(r) finish(false); time.textContent = '0:00'; label.textContent = 'Appuie pour enregistrer'; }
+    };
+  }
+
+  // ---------- Déroulé du jeu ----------
+  const rec1 = setupRecorder($('#rec1'), {
+    onBegin: () => $('#sing-after').classList.add('hidden'),
+    onDone: buf => { state.orig = buf; $('#sing-after').classList.remove('hidden'); }
+  });
+  const rec2 = setupRecorder($('#rec2'), {
+    onBegin: () => $('#imit-after').classList.add('hidden'),
+    onDone: buf => { state.imit = buf; $('#imit-after').classList.remove('hidden'); }
+  });
+
+  function newRound(){
+    state.orig = state.imit = null; state.title = ''; state.listens = 0;
+    $('#title').value = '';
+    $('#sing-after').classList.add('hidden');
+    $('#imit-after').classList.add('hidden');
+    $('#reveal').classList.add('hidden');
+    $('#reveal-btn').classList.remove('hidden');
+    rec1.reset(); rec2.reset();
+    show('s-sing');
+  }
+
+  const rate = () => state.slow ? 0.75 : 1;
+  $$('.slow').forEach(cb => cb.addEventListener('change', () => {
+    state.slow = cb.checked; $$('.slow').forEach(o => o.checked = state.slow);
+  }));
+
+  $('#start').addEventListener('click', () => {
+    state.names = [$('#p1').value.trim() || 'Joueur 1', $('#p2').value.trim() || 'Joueur 2'];
+    state.scores = [0,0]; state.singer = 0; state.round = 1;
+    ac().resume().catch(()=>{});
+    save(); newRound();
+  });
+  $('#resume').addEventListener('click', () => {
+    const a = $('#p1').value.trim(), b = $('#p2').value.trim();
+    if(a) state.names[0] = a; if(b) state.names[1] = b;
+    ac().resume().catch(()=>{});
+    save(); newRound();
+  });
+
+  $('#sing-replay').addEventListener('click', e => play(state.orig, e.currentTarget));
+  $('#to-listen').addEventListener('click', () => {
+    if(!state.orig) return;
+    state.title = $('#title').value.trim();
+    state.listens = 0; $('#listen-count').textContent = '';
+    show('s-listen');
+  });
+
+  $('#listen-play').addEventListener('click', e => play(state.orig, e.currentTarget, {
+    reverse:true, rate:rate(),
+    onStart: () => { state.listens++; $('#listen-count').textContent = 'Écoutes : ' + state.listens; }
+  }));
+  $('#to-imitate').addEventListener('click', () => show('s-imitate'));
+
+  $('#model-play').addEventListener('click', e => play(state.orig, e.currentTarget, { reverse:true, rate:rate() }));
+  $('#imit-replay').addEventListener('click', e => play(state.imit, e.currentTarget));
+  $('#to-guess').addEventListener('click', () => {
+    if(!state.imit) return;
+    $('#reveal').classList.add('hidden');
+    $('#reveal-btn').classList.remove('hidden');
+    show('s-guess');
+  });
+
+  $('#result-play').addEventListener('click', e => play(state.imit, e.currentTarget, { reverse:true }));
+  $('#reveal-btn').addEventListener('click', () => {
+    stopPlayback();
+    if(state.title){
+      $('#answer').textContent = '« ' + state.title + ' »';
+      $('#answer-sub').textContent = '';
+    } else {
+      $('#answer').textContent = '🤫 Mystère';
+      $('#answer-sub').textContent = 'Pas de titre noté : ' + state.names[state.singer] + ', à toi de le dire !';
+    }
+    $('#reveal-btn').classList.add('hidden');
+    $('#reveal').classList.remove('hidden');
+  });
+  $('#orig-play').addEventListener('click', e => play(state.orig, e.currentTarget));
+
+  function endRound(found){
+    if(found) state.scores[1 - state.singer]++;
+    state.singer = 1 - state.singer;
+    state.round++;
+    save();
+    toast(found ? 'Bien joué ! 🎉' : 'Dommage… À l\'autre de chanter !');
+    newRound();
+  }
+  $('#found').addEventListener('click', () => endRound(true));
+  $('#missed').addEventListener('click', () => endRound(false));
+
+  $('#new-game').addEventListener('click', () => {
+    if(!confirm('Recommencer une nouvelle partie ? Les scores seront remis à zéro.')) return;
+    state.scores = [0,0]; state.singer = 0; state.round = 1; save();
+    initSetup(); show('s-setup');
+  });
+
+  function initSetup(){
+    $('#p1').value = state.names[0] === 'Joueur 1' ? '' : state.names[0];
+    $('#p2').value = state.names[1] === 'Joueur 2' ? '' : state.names[1];
+    const inProgress = state.round > 1 || state.scores[0] + state.scores[1] > 0;
+    const r = $('#resume');
+    r.classList.toggle('hidden', !inProgress);
+    r.textContent = `Reprendre la partie (${state.scores[0]} – ${state.scores[1]})`;
+  }
+
+  load();
+  initSetup();
+})();
+</script>
+</body>
+</html>
